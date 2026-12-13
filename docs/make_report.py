@@ -261,7 +261,7 @@ def page_number_footer():
 page_number_footer()
 
 # ---------- титульный лист ----------
-def centered(text, size=14, bold=False, before=0, after=0):
+def centered(text, size=14, bold=False, before=0, after=0, underline=False):
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p.paragraph_format.first_line_indent = Cm(0)
@@ -269,23 +269,41 @@ def centered(text, size=14, bold=False, before=0, after=0):
     p.paragraph_format.space_after = Pt(after)
     run = p.add_run(text)
     run.bold = bold
+    run.underline = underline
     run.font.size = Pt(size)
     set_fonts(run)
     return p
 
 
-centered("МИНИСТЕРСТВО НАУКИ И ВЫСШЕГО ОБРАЗОВАНИЯ РЕСПУБЛИКИ КАЗАХСТАН", 12, True)
-centered("Казахский агротехнический исследовательский университет", 13)
-centered("имени С. Сейфуллина", 13, after=8)
-centered("Кафедра «Компьютерные науки»", 13)
-centered("", 12, before=90)
-centered("ОТЧЁТ", 26, True, after=6)
-centered("по учебному проекту", 14)
-centered("«Система онлайн-тестирования с автоматической проверкой»", 16, True, before=10, after=110)
-centered("Выполнил: студент ______________________", 14)
-centered("Группа: ______________________", 14)
-centered("Проверил: ______________________", 14, after=90)
-centered("2026", 14)
+def right(text, size=12, before=0, after=0, underline=False):
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p.paragraph_format.first_line_indent = Cm(0)
+    p.paragraph_format.space_before = Pt(before)
+    p.paragraph_format.space_after = Pt(after)
+    run = p.add_run(text)
+    run.underline = underline
+    run.font.size = Pt(size)
+    set_fonts(run)
+    return p
+
+
+centered("МИНИСТЕРСТВО НАУКИ И ВЫСШЕГО ОБРАЗОВАНИЯ РЕСПУБЛИКИ", 12, True)
+centered("КАЗАХСТАН", 12, True)
+centered("Казахский агротехнический исследовательский университет имени С. Сейфуллина", 10.5, True, underline=True)
+centered("Кафедра «Компьютерные науки»", 12, True, underline=True)
+
+centered("КУРСОВАЯ РАБОТА", 15, True, before=90)
+centered("по дисциплине «Проектирование БД SQL»", 12, True, before=6)
+
+centered("Тема:", 12, True, before=44)
+centered("«Система онлайн-тестирования с автоматической проверкой»", 14, True, before=8)
+
+right("Выполнил: студент 3 курса группа 06-057-24-13", 12, before=96)
+right("Ф.И.О. Машенкеев Мадияр", 12)
+right("Проверил(а): ", 12, after=60)
+
+centered("Астана, 2026", 12, before=40)
 
 doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
 
