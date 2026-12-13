@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Конструктор теста</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <div id="header"></div>
+
+  <main class="wrap page">
+    <div class="page-head">
+      <div>
+        <h1 id="page-title">Новый тест</h1>
+        <p>Добавьте вопросы и отметьте верные варианты. Проверка выполняется автоматически.</p>
+      </div>
+      <a class="btn ghost" href="/">Отмена</a>
+    </div>
+
+    <div id="form-error" class="form-error" hidden></div>
+    <div id="notice" class="form-error" hidden style="background:#eef6f0;border-color:#cfe3d5;color:#2f6b45"></div>
+
+    <form id="quiz-form">
+      <section class="card">
+        <h2>Основное</h2>
+        <div class="field">
+          <label for="title">Название теста</label>
+          <input id="title" type="text" placeholder="Например, Основы JavaScript" required>
+          <div class="error-text" data-error="title"></div>
+        </div>
+        <div class="field">
+          <label for="description">Описание</label>
+          <textarea id="description" placeholder="Что проверяет тест, для кого он"></textarea>
+          <div class="error-text" data-error="description"></div>
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label for="time_limit">Время на тест, минут (0 — без ограничения)</label>
+            <input id="time_limit" type="number" min="0" max="180" value="0">
+            <div class="error-text" data-error="time_limit"></div>
+          </div>
+          <div class="field">
+            <label for="published">Публикация</label>
+            <select id="published">
+              <option value="1">Опубликован</option>
+              <option value="0">Черновик</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <h2 style="margin-top:32px">Вопросы</h2>
+      <div id="questions"></div>
+
+      <div class="card-actions" style="margin:16px 0 28px">
+        <button class="btn ghost" type="button" id="add-question">Добавить вопрос</button>
+      </div>
+
+      <div class="submit-bar">
+        <span class="hint" id="summary"></span>
+        <button class="btn" type="submit" id="save">Сохранить тест</button>
+      </div>
+    </form>
+  </main>
+
+  <script src="/assets/app.js"></script>
+  <script>
+    if (!requireAuth()) throw new Error('redirect');
+    if (getUser()?.role !== 'admin') location.replace('/');
+    mountHeader('edit');
+
+    const quizId = Number(new URLSearchParams(location.search).get('id')) || null;
+    const questionsHost = document.getElementById('questions');
+    const errorBox = document.getElementById('form-error');
+    const notice = document.getElementById('notice');
+    const form = document.getElementById('quiz-form');
+
+    const state = {
+      title: '',
+      description: '',
+      time_limit: 0,
+      published: 1,
+      questions: [],
+    };
+
+    const optionRow = (questionIndex, optionIndex, option, type) => `
+      <div class="opt-row" data-option="${optionIndex}">
+        <input type="${type === 'multiple' ? 'checkbox' : 'radio'}"
+               name="correct-${questionIndex}" ${option.is_correct ? 'checked' : ''}
+               aria-label="Верный вариант">
+        <input type="text" value="${esc(option.text)}" placeholder="Вариант ответа" aria-label="Текст варианта">
+        <button class="btn small danger" type="button" data-remove-option="${optionIndex}">×</button>
+      </div>`;
+
+    const questionCard = (question, questionIndex) => `
+      <article class="card builder-q" data-question="${questionIndex}">
+        <div class="q-top">
+          <span class="q-no">Вопрос ${questionIndex + 1}</span>
+          <input type="text" value="${esc(question.text)}" placeholder="Текст вопроса" aria-label="Текст вопроса">
+          <select aria-label="Тип вопроса">
+            <option value="single" ${question.type === 'single' ? 'selected' : ''}>Один ответ</option>
+            <option value="multiple" ${question.type === 'multiple' ? 'selected' : ''}>Несколько ответов</option>
+          </select>
+          <input type="number" min="1" max="10" value="${question.points}" aria-label="Баллы">
+          <button class="btn small danger" type="button" data-remove-question="${questionIndex}">Удалить</button>
+        </div>
+        <div class="options">
+          ${question.options.map((option, optionIndex) => optionRow(questionIndex, optionIndex, option, question.type)).join('')}
+        </div>
+        <button class="linkish" type="button" data-add-option="${questionIndex}">+ добавить вариант</button>
+      </article>`;
+
+    function render() {
+      questionsHost.innerHTML = state.questions.length
+        ? state.questions.map(questionCard).join('')
+        : '<div class="card empty">Пока нет вопросов. Нажмите «Добавить вопрос».</div>';
+
+      const points = state.questions.reduce((sum, q) => sum + Number(q.points || 0), 0);
+      document.getElementById('summary').textContent =
+        `${state.questions.length} ${plural(state.questions.length, 'вопрос', 'вопроса', 'вопросов')} · ${points} ${plural(points, 'балл', 'балла', 'баллов')}`;
+    }
+
+    /** Читает значения из DOM в state. */
+    function sync() {
+      state.title = document.getElementById('title').value;
+      state.description = document.getElementById('description').value;
+      state.time_limit = Number(document.getElementById('time_limit').value) || 0;
+      state.published = Number(document.getElementById('published').value);
+
+      state.questions = [...questionsHost.querySelectorAll('.builder-q')].map((card) => {
+        const inputs = card.querySelectorAll('.opt-row');
+        return {
+          text: card.querySelector('.q-top input[type="text"]').value,
+          type: card.querySelector('.q-top select').value,
+          points: Number(card.querySelector('.q-top input[type="number"]').value) || 1,
+          options: [...inputs].map((row) => ({
+            text: row.querySelector('input[type="text"]').value,
+            is_correct: row.querySelector('input[type="radio"], input[type="checkbox"]').checked,
+          })),
+        };
+      });
+    }
+
+    function showFields(fields = {}) {
+      document.querySelectorAll('.error-text').forEach((el) => { el.textContent = fields[el.dataset.error] || ''; });
+      const questionError = Object.entries(fields).find(([key]) => key.startsWith('question_'));
+      errorBox.hidden = !Object.keys(fields).length;
+      if (questionError) {
+        errorBox.textContent = questionError[1];
+      } else if (fields.questions) {
+        errorBox.textContent = fields.questions;
+      }
+    }
+
+    function blankQuestion() {
+      return {
+        text: '',
+        type: 'single',
+        points: 1,
+        options: [{ text: '', is_correct: true }, { text: '', is_correct: false }],
+      };
+    }
+
+    document.getElementById('add-question').addEventListener('click', () => {
+      sync();
+      state.questions.push(blankQuestion());
+      render();
+    });
+
+    questionsHost.addEventListener('click', (event) => {
+      const removeQuestion = event.target.closest('[data-remove-question]');
+      const addOption = event.target.closest('[data-add-option]');
+      const removeOption = event.target.closest('[data-remove-option]');
+
+      if (removeQuestion) {
+        sync();
+        state.questions.splice(Number(removeQuestion.dataset.removeQuestion), 1);
+        render();
+      }
+
+      if (addOption) {
+        sync();
+        const index = Number(addOption.dataset.addOption);
+        const question = state.questions[index];
+        if (question.options.length >= 6) return toast('Не больше 6 вариантов');
+        question.options.push({ text: '', is_correct: false });
+        render();
+      }
+
+      if (removeOption) {
+        sync();
+        const card = removeOption.closest('.builder-q');
+        const index = Number(card.dataset.question);
+        const question = state.questions[index];
+        if (question.options.length <= 2) return toast('Нужно минимум 2 варианта');
+        question.options.splice(Number(removeOption.dataset.removeOption), 1);
+        if (!question.options.some((option) => option.is_correct)) question.options[0].is_correct = true;
+        render();
+      }
+    });
+
+    questionsHost.addEventListener('change', (event) => {
+      if (!event.target.matches('.q-top select')) return;
+      sync();
+      const index = Number(event.target.closest('.builder-q').dataset.question);
+      const question = state.questions[index];
+      if (question.type === 'single') {
+        const first = question.options.findIndex((option) => option.is_correct);
+        question.options.forEach((option, i) => { option.is_correct = i === Math.max(first, 0); });
+      }
+      render();
+    });
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      sync();
+      showFields({});
+      errorBox.hidden = true;
+      notice.hidden = true;
+
+      const button = document.getElementById('save');
+      button.disabled = true;
+      try {
+        const payload = { ...state };
+        const data = quizId
+          ? await api(`/quizzes/${quizId}`, { method: 'PUT', body: payload })
+          : await api('/quizzes', { method: 'POST', body: payload });
+
+        notice.hidden = false;
+        notice.textContent = quizId ? 'Изменения сохранены.' : 'Тест создан.';
+        toast('Сохранено');
+        if (!quizId) location.replace(`/edit?id=${data.item.id}`);
+      } catch (error) {
+        showFields(error.fields);
+        if (!Object.keys(error.fields).length) {
+          errorBox.hidden = false;
+          errorBox.textContent = error.message;
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    (async () => {
+      if (!quizId) {
+        state.questions.push(blankQuestion());
+        render();
+        return;
+      }
+      try {
+        const { item } = await api(`/quizzes/${quizId}`);
+        document.getElementById('page-title').textContent = 'Тест: ' + item.title;
+        document.getElementById('title').value = item.title;
+        document.getElementById('description').value = item.description;
+        document.getElementById('time_limit').value = item.time_limit;
+        document.getElementById('published').value = String(item.published);
+        state.questions = item.questions.map((question) => ({
+          text: question.text,
+          type: question.type,
+          points: question.points,
+          options: question.options.map((option) => ({
+            text: option.text,
+            is_correct: Boolean(option.is_correct),
+          })),
+        }));
+        render();
+      } catch (error) {
+        errorBox.hidden = false;
+        errorBox.textContent = error.message;
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+### Переменные
+@base = http://127.0.0.1:3200/api
+
+### Вход преподавателя
+# @name admin
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "admin@quiz.local", "password": "admin123" }
+
+### Вход студента
+# @name student
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "demo@quiz.local", "password": "demo1234" }
+
+### Регистрация (201)
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "name": "Новый Студент", "email": "new@quiz.local", "password": "student123" }
+
+### Ошибка валидации (400)
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "name": "A", "email": "нет-почты", "password": "1" }
+
+### Без токена (401)
+GET {{base}}/quizzes
+
+### Каталог тестов
+GET {{base}}/quizzes
+Authorization: Bearer {{student.response.body.token}}
+
+### Поиск
+GET {{base}}/quizzes?q=javascript
+Authorization: Bearer {{student.response.body.token}}
+
+### Тест с вопросами
+GET {{base}}/quizzes/1
+Authorization: Bearer {{student.response.body.token}}
+
+### Создание теста (201)
+POST {{base}}/quizzes
+Authorization: Bearer {{admin.response.body.token}}
+Content-Type: application/json
+
+{
+  "title": "Новый тест",
+  "description": "Проверка знаний",
+  "time_limit": 5,
+  "published": true,
+  "questions": [
+    {
+      "text": "Сколько будет 2 + 2?",
+      "type": "single",
+      "points": 1,
+      "options": [
+        { "text": "3", "is_correct": false },
+        { "text": "4", "is_correct": true }
+      ]
+    }
+  ]
+}
+
+### Начать попытку (201)
+POST {{base}}/attempts
+Authorization: Bearer {{student.response.body.token}}
+Content-Type: application/json
+
+{ "quiz_id": 1 }
+
+### Сдать ответы (200)
+POST {{base}}/attempts/1/submit
+Authorization: Bearer {{student.response.body.token}}
+Content-Type: application/json
+
+{
+  "answers": [
+    { "question_id": 1, "option_ids": [3] },
+    { "question_id": 2, "option_ids": [6] }
+  ]
+}
+
+### Разбор попытки
+GET {{base}}/attempts/1
+Authorization: Bearer {{student.response.body.token}}
+
+### Пользователи — только админ (403 для студента)
+GET {{base}}/users
+Authorization: Bearer {{admin.response.body.token}}
+
+### Смена роли
+PATCH {{base}}/users/2/role
+Authorization: Bearer {{admin.response.body.token}}
+Content-Type: application/json
+
+{ "role": "admin" }
+
+### Удаление теста
+DELETE {{base}}/quizzes/3
+Authorization: Bearer {{admin.response.body.token}}
+
+### Не найдено (404)
+GET {{base}}/quizzes/999
+Authorization: Bearer {{student.response.body.token}}

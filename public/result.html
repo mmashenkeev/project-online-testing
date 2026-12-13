@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Результат теста</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <div id="header"></div>
+
+  <main class="wrap page">
+    <div id="error" class="form-error" hidden></div>
+
+    <section class="card" id="summary" hidden>
+      <div class="score-hero">
+        <div class="score-ring" id="ring" style="--p:0"><div id="percent">0%</div></div>
+        <div>
+          <h1 id="score-title" style="margin-bottom:6px"></h1>
+          <div class="meta" id="score-meta"></div>
+        </div>
+      </div>
+      <div class="card-actions" style="margin-top:20px">
+        <a class="btn ghost" href="/">К каталогу тестов</a>
+        <a class="btn" id="retry" href="#">Пройти снова</a>
+      </div>
+    </section>
+
+    <h2 style="margin-top:36px">Разбор ответов</h2>
+    <section id="review"></section>
+  </main>
+
+  <script src="/assets/app.js"></script>
+  <script>
+    if (!requireAuth()) throw new Error('redirect');
+    mountHeader('index');
+
+    const attemptId = Number(new URLSearchParams(location.search).get('id'));
+    const errorBox = document.getElementById('error');
+
+    const typeLabel = (question) => question.type === 'multiple' ? 'несколько ответов' : 'один ответ';
+
+    (async () => {
+      try {
+        const { item } = await api(`/attempts/${attemptId}`);
+
+        document.title = `Результат: ${item.quiz_title}`;
+        document.getElementById('summary').hidden = false;
+        document.getElementById('ring').style.setProperty('--p', item.percent);
+        document.getElementById('percent').textContent = `${item.percent}%`;
+        document.getElementById('score-title').textContent = `${item.score} из ${item.max_score} ${plural(item.max_score, 'балла', 'баллов', 'баллов')}`;
+
+        const correct = item.questions.filter((q) => q.is_correct).length;
+        const percent = item.percent;
+        const verdict = percent >= 80 ? 'good' : percent >= 50 ? '' : 'bad';
+        const verdictText = percent >= 80 ? 'Отличный результат' : percent >= 50 ? 'Тест зачтён' : 'Нужно повторить материал';
+
+        document.getElementById('score-meta').innerHTML = `
+          <span>${esc(item.quiz_title)}</span>
+          <span>верно ${correct} из ${item.questions.length}</span>
+          <span>${fmtDate(item.finished_at)}</span>
+          <span class="badge ${verdict}">${verdictText}</span>`;
+        document.getElementById('retry').href = `/quiz?id=${item.quiz_id}`;
+
+        document.getElementById('review').innerHTML = item.questions.map((question, index) => `
+          <article class="card review-item">
+            <div class="q-head">
+              <div>
+                <div class="q-no">Вопрос ${index + 1} · ${typeLabel(question)}</div>
+                <p class="q-text">${esc(question.text)}</p>
+              </div>
+              <span class="badge ${question.is_correct ? 'good' : 'bad'}">
+                ${question.is_correct ? '+' + question.earned : '0'} из ${question.points}
+              </span>
+            </div>
+            <div class="options">
+              ${question.options.map((option) => {
+                const correct = question.correct_ids.includes(option.id);
+                const chosen = option.chosen;
+                let cls = '';
+                let mark = '';
+                if (correct) { cls = 'correct'; mark = 'верный ответ'; }
+                if (chosen && !correct) { cls = 'wrong'; mark = 'ваш выбор'; }
+                if (chosen && correct) mark = 'верный ответ · ваш выбор';
+                return `
+                  <div class="option ${cls}">
+                    <span>${esc(option.text)}</span>
+                    ${mark ? `<span class="mark">${mark}</span>` : ''}
+                  </div>`;
+              }).join('')}
+            </div>
+          </article>`).join('');
+      } catch (error) {
+        errorBox.hidden = false;
+        errorBox.textContent = error.message;
+      }
+    })();
+  </script>
+</body>
+</html>

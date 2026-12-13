@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Вход — Онлайн-тестирование</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <main class="auth">
+    <section class="card auth-card">
+      <h1>Онлайн-тестирование</h1>
+      <p class="sub">Войдите, чтобы пройти тест, или создайте аккаунт.</p>
+
+      <div class="tabs" role="tablist">
+        <button type="button" class="active" data-tab="login">Вход</button>
+        <button type="button" data-tab="register">Регистрация</button>
+      </div>
+
+      <div id="form-error" class="form-error" hidden></div>
+
+      <form id="login-form" novalidate>
+        <div class="field">
+          <label for="login-email">E-mail</label>
+          <input id="login-email" type="email" autocomplete="email" placeholder="student@example.com" required>
+          <div class="error-text" data-error="email"></div>
+        </div>
+        <div class="field">
+          <label for="login-password">Пароль</label>
+          <input id="login-password" type="password" autocomplete="current-password" placeholder="••••••••" required>
+          <div class="error-text" data-error="password"></div>
+        </div>
+        <button class="btn" type="submit" style="width:100%">Войти</button>
+      </form>
+
+      <form id="register-form" novalidate hidden>
+        <div class="field">
+          <label for="reg-name">Имя</label>
+          <input id="reg-name" type="text" autocomplete="name" placeholder="Иван Иванов" required>
+          <div class="error-text" data-error="name"></div>
+        </div>
+        <div class="field">
+          <label for="reg-email">E-mail</label>
+          <input id="reg-email" type="email" autocomplete="email" placeholder="student@example.com" required>
+          <div class="error-text" data-error="email"></div>
+        </div>
+        <div class="field">
+          <label for="reg-password">Пароль</label>
+          <input id="reg-password" type="password" autocomplete="new-password" placeholder="Не короче 6 символов" required>
+          <div class="error-text" data-error="password"></div>
+        </div>
+        <button class="btn" type="submit" style="width:100%">Создать аккаунт</button>
+      </form>
+
+      <div class="demo-box">
+        Демо-доступ: студент <code>demo@quiz.local</code> / <code>demo1234</code><br>
+        преподаватель <code>admin@quiz.local</code> / <code>admin123</code>
+      </div>
+    </section>
+  </main>
+
+  <script src="/assets/app.js"></script>
+  <script>
+    if (getToken()) location.replace('/');
+
+    const tabs = document.querySelectorAll('.tabs button');
+    const forms = { login: document.getElementById('login-form'), register: document.getElementById('register-form') };
+
+    tabs.forEach((tab) => tab.addEventListener('click', () => {
+      tabs.forEach((t) => t.classList.toggle('active', t === tab));
+      Object.entries(forms).forEach(([key, form]) => { form.hidden = key !== tab.dataset.tab; });
+      showError(null);
+    }));
+
+    const errorBox = document.getElementById('form-error');
+
+    function showError(message, fields = {}) {
+      errorBox.hidden = !message;
+      errorBox.textContent = message || '';
+      document.querySelectorAll('.error-text').forEach((el) => { el.textContent = fields[el.dataset.error] || ''; });
+    }
+
+    async function send(path, payload) {
+      try {
+        const data = await api(path, { method: 'POST', body: payload });
+        saveSession(data.token, data.user);
+        location.replace('/');
+      } catch (error) {
+        showError(error.message, error.fields);
+      }
+    }
+
+    forms.login.addEventListener('submit', (event) => {
+      event.preventDefault();
+      send('/auth/login', {
+        email: document.getElementById('login-email').value,
+        password: document.getElementById('login-password').value,
+      });
+    });
+
+    forms.register.addEventListener('submit', (event) => {
+      event.preventDefault();
+      send('/auth/register', {
+        name: document.getElementById('reg-name').value,
+        email: document.getElementById('reg-email').value,
+        password: document.getElementById('reg-password').value,
+      });
+    });
+  </script>
+</body>
+</html>

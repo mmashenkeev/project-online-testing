@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Прохождение теста</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <div id="header"></div>
+
+  <main class="wrap page">
+    <div class="card quiz-head">
+      <h1 id="quiz-title">Загрузка…</h1>
+      <p id="quiz-desc" class="hint"></p>
+      <div class="meta">
+        <span id="quiz-count"></span>
+        <span id="quiz-points"></span>
+        <span id="quiz-time"></span>
+      </div>
+      <div class="progress"><span id="progress"></span></div>
+    </div>
+
+    <div id="form-error" class="form-error" hidden></div>
+    <form id="quiz-form"></form>
+
+    <div class="submit-bar">
+      <span class="timer" id="timer"></span>
+      <button class="btn" type="submit" form="quiz-form" id="submit">Завершить и проверить</button>
+    </div>
+  </main>
+
+  <script src="/assets/app.js"></script>
+  <script>
+    if (!requireAuth()) throw new Error('redirect');
+    mountHeader('index');
+
+    const form = document.getElementById('quiz-form');
+    const errorBox = document.getElementById('form-error');
+    const quizId = Number(new URLSearchParams(location.search).get('id'));
+
+    let attempt = null;
+    let questions = [];
+    let deadline = null;
+    let timerId = null;
+
+    const selected = new Map();
+
+    function render(quiz) {
+      form.innerHTML = quiz.questions.map((question, index) => `
+        <article class="card question" data-question="${question.id}">
+          <div class="q-head">
+            <p class="q-text">${esc(question.text)}</p>
+            <span class="q-no">${question.points} ${plural(question.points, 'балл', 'балла', 'баллов')}</span>
+          </div>
+          <div class="q-no">Вопрос ${index + 1} из ${quiz.questions.length} · ${question.type === 'multiple' ? 'несколько ответов' : 'один ответ'}</div>
+          <div class="options">
+            ${question.options.map((option) => `
+              <label class="option">
+                <input type="${question.type === 'multiple' ? 'checkbox' : 'radio'}"
+                       name="q${question.id}" value="${option.id}">
+                <span>${esc(option.text)}</span>
+              </label>`).join('')}
+          </div>
+        </article>`).join('');
+    }
+
+    function updateProgress() {
+      let answered = 0;
+      for (const ids of selected.values()) if (ids.length) answered += 1;
+      const percent = questions.length ? Math.round((answered / questions.length) * 100) : 0;
+      document.getElementById('progress').style.width = `${percent}%`;
+    }
+
+    form.addEventListener('change', (event) => {
+      const input = event.target;
+      if (!input.name) return;
+      const card = input.closest('.question');
+      const questionId = Number(card.dataset.question);
+      const ids = [...card.querySelectorAll('input:checked')].map((el) => Number(el.value));
+      selected.set(questionId, ids);
+      card.querySelectorAll('.option').forEach((label) => {
+        label.classList.toggle('picked', Boolean(label.querySelector('input:checked')));
+      });
+      updateProgress();
+    });
+
+    function startTimer(minutes) {
+      if (!minutes) return;
+      deadline = Date.now() + minutes * 60 * 1000;
+      const label = document.getElementById('timer');
+
+      const tick = () => {
+        const left = Math.max(0, deadline - Date.now());
+        const total = Math.floor(left / 1000);
+        const mm = String(Math.floor(total / 60)).padStart(2, '0');
+        const ss = String(total % 60).padStart(2, '0');
+        label.textContent = `Осталось ${mm}:${ss}`;
+        label.classList.toggle('low', total <= 60);
+        if (left === 0) {
+          clearInterval(timerId);
+          toast('Время вышло, ответы отправлены');
+          submit();
+        }
+      };
+
+      tick();
+      timerId = setInterval(tick, 1000);
+    }
+
+    async function submit() {
+      const button = document.getElementById('submit');
+      button.disabled = true;
+      try {
+        const answers = questions.map((question) => ({
+          question_id: question.id,
+          option_ids: selected.get(question.id) ?? [],
+        }));
+        const data = await api(`/attempts/${attempt.id}/submit`, { method: 'POST', body: { answers } });
+        location.replace(`/result?id=${data.item.id}`);
+      } catch (error) {
+        button.disabled = false;
+        errorBox.hidden = false;
+        errorBox.textContent = error.message;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (!attempt) return;
+      const unanswered = questions.filter((q) => !(selected.get(q.id) ?? []).length).length;
+      const message = unanswered
+        ? `Без ответа ${unanswered} ${plural(unanswered, 'вопрос', 'вопроса', 'вопросов')}. Всё равно завершить?`
+        : 'Завершить тест и проверить ответы?';
+      if (!confirm(message)) return;
+      submit();
+    });
+
+    (async () => {
+      try {
+        const quiz = await api(`/quizzes/${quizId}`);
+        const quizData = quiz.item;
+        questions = quizData.questions;
+
+        document.getElementById('quiz-title').textContent = quizData.title;
+        document.getElementById('quiz-desc').textContent = quizData.description || '';
+        document.getElementById('quiz-count').textContent =
+          `${quizData.questions_count} ${plural(quizData.questions_count, 'вопрос', 'вопроса', 'вопросов')}`;
+        document.getElementById('quiz-points').textContent =
+          `максимум ${quizData.max_score} ${plural(quizData.max_score, 'балл', 'балла', 'баллов')}`;
+        document.getElementById('quiz-time').textContent = quizData.time_limit
+          ? `время: ${quizData.time_limit} мин`
+          : 'без ограничения по времени';
+        document.title = `${quizData.title} — тест`;
+
+        render(quizData);
+        updateProgress();
+
+        const created = await api('/attempts', { method: 'POST', body: { quiz_id: quizId } });
+        attempt = created.item;
+        startTimer(quizData.time_limit);
+      } catch (error) {
+        errorBox.hidden = false;
+        errorBox.textContent = error.message;
+        document.getElementById('quiz-title').textContent = 'Тест недоступен';
+      }
+    })();
+  </script>
+</body>
+</html>

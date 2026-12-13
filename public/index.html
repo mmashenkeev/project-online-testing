@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Тесты — Онлайн-тестирование</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <div id="header"></div>
+
+  <main class="wrap page">
+    <div class="page-head">
+      <div>
+        <h1>Каталог тестов</h1>
+        <p>Выберите тест и ответьте на вопросы. Результат проверяется сразу после отправки.</p>
+      </div>
+      <a class="btn ghost" id="create-link" href="/edit" hidden>Создать тест</a>
+    </div>
+
+    <form class="toolbar" id="search-form" role="search">
+      <input type="search" id="search" placeholder="Поиск по названию и описанию">
+      <button class="btn ghost" type="submit">Найти</button>
+    </form>
+
+    <section id="quizzes" class="quiz-grid" aria-live="polite">
+      <div class="empty">Загрузка…</div>
+    </section>
+
+    <section style="margin-top:44px">
+      <h2>Мои результаты</h2>
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Тест</th><th>Баллы</th><th>Дата</th><th></th></tr>
+            </thead>
+            <tbody id="attempts">
+              <tr><td colspan="4" class="hint">Загрузка…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/assets/app.js"></script>
+  <script>
+    if (!requireAuth()) throw new Error('redirect');
+
+    const user = getUser();
+    mountHeader('index');
+    document.getElementById('create-link').hidden = user.role !== 'admin';
+
+    const grid = document.getElementById('quizzes');
+    const attemptsBody = document.getElementById('attempts');
+    let search = '';
+
+    function quizCard(quiz) {
+      const best = quiz.my_best === null
+        ? ''
+        : `<span class="badge ${quiz.my_best === quiz.max_score ? 'good' : ''}">Лучший: ${quiz.my_best} из ${quiz.max_score}</span>`;
+
+      const actions = user.role === 'admin'
+        ? `<a class="btn small" href="/edit?id=${quiz.id}">Изменить</a>
+           <button class="btn small danger" type="button" data-delete="${quiz.id}">Удалить</button>`
+        : `<a class="btn small" href="/quiz?id=${quiz.id}">Пройти тест</a>`;
+
+      return `
+        <article class="quiz-card">
+          <div class="card-actions" style="justify-content:space-between">
+            <span class="badge ${quiz.published ? '' : 'draft'}">${quiz.published ? 'Опубликован' : 'Черновик'}</span>
+            ${best}
+          </div>
+          <h3>${esc(quiz.title)}</h3>
+          <p class="desc">${esc(quiz.description || 'Описание не добавлено.')}</p>
+          <div class="meta">
+            <span>${quiz.questions_count} ${plural(quiz.questions_count, 'вопрос', 'вопроса', 'вопросов')}</span>
+            <span>${quiz.max_score} ${plural(quiz.max_score, 'балл', 'балла', 'баллов')}</span>
+            <span>${quiz.time_limit ? quiz.time_limit + ' мин' : 'Без ограничения'}</span>
+          </div>
+          <div class="card-actions">${actions}</div>
+        </article>`;
+    }
+
+    async function loadQuizzes() {
+      try {
+        const data = await api(`/quizzes?q=${encodeURIComponent(search)}`);
+        grid.innerHTML = data.items.length
+          ? data.items.map(quizCard).join('')
+          : '<div class="empty">Тестов пока нет. Преподаватель может создать первый тест.</div>';
+      } catch (error) {
+        grid.innerHTML = `<div class="empty">${esc(error.message)}</div>`;
+      }
+    }
+
+    async function loadAttempts() {
+      try {
+        const data = await api('/attempts');
+        const done = data.items.filter((item) => item.finished_at);
+        attemptsBody.innerHTML = done.length
+          ? done.map((item) => `
+              <tr>
+                <td>${esc(item.quiz_title)}</td>
+                <td>${item.score} из ${item.max_score}</td>
+                <td>${fmtDate(item.finished_at)}</td>
+                <td><a href="/result?id=${item.id}">Разбор</a></td>
+              </tr>`).join('')
+          : '<tr><td colspan="4" class="hint">Пройденных тестов пока нет.</td></tr>';
+      } catch (error) {
+        attemptsBody.innerHTML = `<tr><td colspan="4" class="hint">${esc(error.message)}</td></tr>`;
+      }
+    }
+
+    document.getElementById('search-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      search = document.getElementById('search').value.trim();
+      loadQuizzes();
+    });
+
+    grid.addEventListener('click', async (event) => {
+      const button = event.target.closest('[data-delete]');
+      if (!button) return;
+      if (!confirm('Удалить тест вместе с вопросами и результатами?')) return;
+      try {
+        await api(`/quizzes/${button.dataset.delete}`, { method: 'DELETE' });
+        toast('Тест удалён');
+        loadQuizzes();
+      } catch (error) {
+        toast(error.message);
+      }
+    });
+
+    loadQuizzes();
+    loadAttempts();
+  </script>
+</body>
+</html>

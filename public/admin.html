@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Админка — Онлайн-тестирование</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <div id="header"></div>
+
+  <main class="wrap page">
+    <div class="page-head">
+      <div>
+        <h1>Администрирование</h1>
+        <p>Пользователи, роли и все попытки прохождения тестов.</p>
+      </div>
+      <a class="btn" href="/edit">Создать тест</a>
+    </div>
+
+    <div id="form-error" class="form-error" hidden></div>
+
+    <section class="card">
+      <h2>Пользователи</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Имя</th><th>E-mail</th><th>Роль</th><th>Попыток</th><th>Регистрация</th><th></th></tr>
+          </thead>
+          <tbody id="users">
+            <tr><td colspan="6" class="hint">Загрузка…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:22px">
+      <h2>Все попытки</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Студент</th><th>Тест</th><th>Баллы</th><th>Завершено</th><th></th></tr>
+          </thead>
+          <tbody id="attempts">
+            <tr><td colspan="5" class="hint">Загрузка…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/assets/app.js"></script>
+  <script>
+    if (!requireAuth()) throw new Error('redirect');
+    if (getUser()?.role !== 'admin') location.replace('/');
+    mountHeader('admin');
+
+    const me = getUser();
+    const usersBody = document.getElementById('users');
+    const attemptsBody = document.getElementById('attempts');
+    const errorBox = document.getElementById('form-error');
+
+    const roleLabel = (role) => role === 'admin' ? 'преподаватель' : 'студент';
+
+    function renderUsers(items) {
+      usersBody.innerHTML = items.map((user) => `
+        <tr data-user="${user.id}">
+          <td>${esc(user.name)}${user.id === me.id ? ' <span class="hint">(вы)</span>' : ''}</td>
+          <td>${esc(user.email)}</td>
+          <td>
+            <select data-role ${user.id === me.id ? 'disabled' : ''} aria-label="Роль пользователя">
+              <option value="student" ${user.role === 'student' ? 'selected' : ''}>студент</option>
+              <option value="admin" ${user.role === 'admin' ? 'selected' : ''}>преподаватель</option>
+            </select>
+          </td>
+          <td>${user.attempts_count}</td>
+          <td class="hint">${fmtDate(user.created_at)}</td>
+          <td>${user.id === me.id ? '' : '<button class="btn small danger" type="button" data-delete>Удалить</button>'}</td>
+        </tr>`).join('');
+    }
+
+    function renderAttempts(items) {
+      const done = items.filter((item) => item.finished_at);
+      attemptsBody.innerHTML = done.length
+        ? done.map((item) => `
+            <tr>
+              <td>${esc(item.user_name)}<div class="hint">${esc(item.user_email)}</div></td>
+              <td>${esc(item.quiz_title)}</td>
+              <td>${item.score} из ${item.max_score}</td>
+              <td class="hint">${fmtDate(item.finished_at)}</td>
+              <td><a href="/result?id=${item.id}">Разбор</a></td>
+            </tr>`).join('')
+        : '<tr><td colspan="5" class="hint">Попыток пока нет.</td></tr>';
+    }
+
+    async function loadUsers() {
+      try {
+        const { items } = await api('/users');
+        renderUsers(items);
+      } catch (error) {
+        errorBox.hidden = false;
+        errorBox.textContent = error.message;
+      }
+    }
+
+    async function loadAttempts() {
+      try {
+        const { items } = await api('/attempts?scope=all');
+        renderAttempts(items);
+      } catch (error) {
+        attemptsBody.innerHTML = `<tr><td colspan="5" class="hint">${esc(error.message)}</td></tr>`;
+      }
+    }
+
+    usersBody.addEventListener('change', async (event) => {
+      const select = event.target.closest('[data-role]');
+      if (!select) return;
+      const id = select.closest('tr').dataset.user;
+      try {
+        await api(`/users/${id}/role`, { method: 'PATCH', body: { role: select.value } });
+        toast(`Роль изменена: ${roleLabel(select.value)}`);
+      } catch (error) {
+        toast(error.message);
+        loadUsers();
+      }
+    });
+
+    usersBody.addEventListener('click', async (event) => {
+      if (!event.target.closest('[data-delete]')) return;
+      const row = event.target.closest('tr');
+      if (!confirm('Удалить пользователя вместе с его попытками?')) return;
+      try {
+        await api(`/users/${row.dataset.user}`, { method: 'DELETE' });
+        toast('Пользователь удалён');
+        loadUsers();
+        loadAttempts();
+      } catch (error) {
+        toast(error.message);
+      }
+    });
+
+    loadUsers();
+    loadAttempts();
+  </script>
+</body>
+</html>
