@@ -293,8 +293,8 @@ centered("КАЗАХСТАН", 12, True)
 centered("Казахский агротехнический исследовательский университет имени С. Сейфуллина", 10.5, True, underline=True)
 centered("Кафедра «Компьютерные науки»", 12, True, underline=True)
 
-centered("КУРСОВАЯ РАБОТА", 15, True, before=90)
-centered("по дисциплине «Проектирование БД SQL»", 12, True, before=6)
+centered("ОТЧЁТ", 15, True, before=90)
+centered("по учебному проекту", 12, True, before=6)
 
 centered("Тема:", 12, True, before=44)
 centered("«Система онлайн-тестирования с автоматической проверкой»", 14, True, before=8)
