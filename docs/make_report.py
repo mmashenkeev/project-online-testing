@@ -5,6 +5,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK, WD_LINE_SPACING
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from PIL import Image
 import os
 
@@ -208,6 +209,35 @@ def figure(filename, width_cm, caption, max_h_cm=9.2):
     run.font.size = Pt(12)
 
 
+def add_hyperlink(paragraph, text, url):
+    part = paragraph.part
+    r_id = part.relate_to(url, RT.HYPERLINK, is_external=True)
+    link = OxmlElement("w:hyperlink")
+    link.set(qn("r:id"), r_id)
+    run = OxmlElement("w:r")
+    rPr = OxmlElement("w:rPr")
+    rFonts = OxmlElement("w:rFonts")
+    for attr in ("w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"):
+        rFonts.set(qn(attr), FONT)
+    rPr.append(rFonts)
+    sz = OxmlElement("w:sz")
+    sz.set(qn("w:val"), "28")
+    rPr.append(sz)
+    color = OxmlElement("w:color")
+    color.set(qn("w:val"), "0563C1")
+    underline = OxmlElement("w:u")
+    underline.set(qn("w:val"), "single")
+    rPr.append(color)
+    rPr.append(underline)
+    run.append(rPr)
+    t = OxmlElement("w:t")
+    t.text = text
+    run.append(t)
+    link.append(run)
+    paragraph._p.append(link)
+    return link
+
+
 def page_number_footer():
     footer = sec.footer
     p = footer.paragraphs[0]
@@ -392,11 +422,12 @@ heading("7 Заключение")
 para("В ходе работы разработана система онлайн-тестирования с автоматической "
      "проверкой. Она хранит данные в шести связанных таблицах, предоставляет REST API "
      "с авторизацией и ролями, проверяет ответы на сервере и показывает разбор "
-     "ошибок. Интерфейс остаётся простым и понятным на компьютере и на телефоне. "
-     "Поставленные задачи выполнены, цель проекта достигнута.")
-para("Дальнейшее развитие возможно в нескольких направлениях: банк вопросов "
-     "с перемешиванием вариантов, ограничение числа попыток, выгрузка результатов "
-     "в таблицу и групповые задания для учебных групп.")
+     "ошибок. Поставленные задачи выполнены, цель проекта достигнута.")
+para("Дальнейшее развитие: банк вопросов с перемешиванием вариантов, ограничение "
+     "числа попыток и выгрузка результатов в таблицу.")
+para("Исходный код проекта размещён в открытом репозитории GitHub: ")
+add_hyperlink(doc.paragraphs[-1], "https://github.com/mmashenkeev/project-online-testing",
+              "https://github.com/mmashenkeev/project-online-testing")
 
 # ---------- Источники ----------
 heading("Список использованных источников")

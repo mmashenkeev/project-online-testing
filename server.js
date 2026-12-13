@@ -45,6 +45,14 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Внутренняя ошибка сервера' });
 });
 
-app.listen(PORT, '127.0.0.1', () => {
+const server = app.listen(PORT, '127.0.0.1', () => {
   console.log(`Quiz app: http://127.0.0.1:${PORT}`);
+});
+
+server.on('error', (error) => {
+  if (error.code === 'EADDRINUSE') {
+    console.error(`Порт ${PORT} уже занят. Укажите другой порт: PORT=${PORT + 1} npm start`);
+    process.exit(1);
+  }
+  throw error;
 });
